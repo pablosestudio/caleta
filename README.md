@@ -10,7 +10,7 @@ Web de presentación y solicitud de reservas para Espacio Caleta, Nou Nazareth (
 - La administración puede aceptar o rechazar. Al aceptar, fija una señal para ese caso e indica instrucciones de pago o un enlace seguro. La persona recibe el correo y dispone de 24 horas.
 - Caleta comprueba manualmente el ingreso y marca la señal como recibida en el panel. No hay una pasarela ni confirmación bancaria automática conectada todavía.
 - Los vencimientos se actualizan cuando se consulta el calendario o la bandeja del panel. No hay una tarea programada externa.
-- El formulario solo completa el flujo cuando se aplica la migración `202612140001_booking_intake.sql` y se despliegan las funciones `caleta-booking` y `caleta-management`. La función de gestión de reservas requiere Resend para enviar mensajes.
+- El formulario solo completa el flujo cuando se aplica la migración `202612140001_booking_intake.sql`, se despliegan las funciones `caleta-booking` y `caleta-management` y se configura Resend para enviar avisos y decisiones.
 
 ## Requisitos para activar
 
