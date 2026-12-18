@@ -11,10 +11,12 @@ La web estática no contiene contraseñas ni una clave privada. Supabase presta 
 4. Ejecutar también `migrations/202610270001_site_content_manager.sql` para habilitar la edición bilingüe del contenido, el almacenamiento de imágenes y la publicación pública segura de talleres.
 5. Ejecutar `migrations/202610280001_admin_team_and_newsletter.sql` para permitir invitaciones de más administradores y crear las tablas privadas de consentimiento y campañas.
    Si al añadir administradores aparece un error de límite único o de columna `role`, ejecutar también `migrations/202611020001_admin_team_repair.sql`.
-6. La primera persona administradora se inserta una vez en `public.caleta_admins` usando su UUID de Auth. La migración marca la cuenta más antigua como titular; puede haber varias cuentas de administración, pero debe quedar al menos una.
-7. Desplegar `functions/caleta-management` con Supabase CLI. La función requiere autenticación JWT y verifica el rol de la cuenta titular antes de crear o retirar usuarios. `RESEND_API_KEY` y `RESEND_FROM_EMAIL` solo hacen falta para invitaciones por correo y campañas; `CALETA_SITE_URL` configura sus enlaces. Guardar esos valores como secretos de Edge Functions y no subirlos al repositorio ni al HTML.
-8. La URL y la clave **publishable** (`sb_publishable_...`) se cargan desde el HTML público. Son valores públicos y solo deben usarse junto con RLS. No copiar en el sitio `sb_secret_...`, `service_role`, contraseñas ni claves de Stripe.
-9. Publicar el sitio y abrir `/admin.html`.
+6. Ejecutar `migrations/202612140001_booking_intake.sql`. Esta migración habilita el alta pública validada sin conceder lectura pública de los datos personales.
+7. La primera persona administradora se inserta una vez en `public.caleta_admins` usando su UUID de Auth. La migración marca la cuenta más antigua como titular; puede haber varias cuentas de administración, pero debe quedar al menos una.
+8. Guardar `RESEND_API_KEY`, `RESEND_FROM_EMAIL` y `CALETA_SITE_URL` en los secretos de las Edge Functions. Resend se utiliza para avisar a administración y enviar decisiones al cliente. Sin esa configuración, la solicitud se guarda pero no se envía la alerta; el panel impide aceptar o rechazar sin correo.
+9. Desplegar `functions/caleta-management` y `functions/caleta-booking` desde la raíz del proyecto con Supabase CLI. La primera requiere autenticación JWT y comprueba el rol administrador; la segunda permite solicitudes públicas, valida el origen y delega las comprobaciones de disponibilidad a la base de datos. `config.toml` define `verify_jwt = false` solo para `caleta-booking`.
+10. La URL y la clave **publishable** (`sb_publishable_...`) se cargan desde el HTML público. Son valores públicos y solo deben usarse junto con RLS. No copiar en el sitio `sb_secret_...`, `service_role`, contraseñas ni claves privadas.
+11. Publicar el sitio, publicar franjas o talleres desde `/admin.html` y hacer una solicitud de prueba antes de anunciar las reservas.
 
 ## Editor de contenido
 
@@ -26,13 +28,15 @@ La pestaña **Noticias por correo** solo usa suscripciones confirmadas y no incl
 
 La persona administradora puede solicitar desde `/admin.html` un restablecimiento por correo. Se recomienda exigir contraseñas de al menos 12 caracteres y activar MFA en Supabase antes de guardar datos reales.
 
-## Límites de esta entrega
+## Reservas
 
-- Caleta tiene que publicar franjas libres desde el panel para que aparezcan en el calendario público; este solo lee disponibilidad agregada y no recibe datos personales. El formulario público aún no crea solicitudes.
-- La aprobación guarda una señal individual y un vencimiento de 24 horas, pero en esta entrega todavía no se manda el correo ni se crea un enlace de pago.
-- La liberación automática de solicitudes vencidas requiere configurar un planificador seguro en Supabase; hasta entonces la expiración no debe anunciarse como automática.
+- Caleta tiene que publicar franjas libres desde el panel para que aparezcan en el calendario público; talleres publicados aparecen como opciones con las plazas disponibles.
+- Las solicitudes bloquean el espacio o descuentan plazas de taller mientras esperan decisión. La base de datos vuelve a validar el horario y la capacidad al guardar, por lo que un formulario desactualizado no puede reservar una opción ya ocupada.
+- Al aceptar, Caleta fija la señal y añade instrucciones de pago o un enlace HTTPS. El cliente recibe un correo con un plazo de 24 horas. La integración con Resend debe estar configurada antes de usar estas acciones.
+- El pago se comprueba manualmente; después, la administración marca la señal como recibida. No está conectada una pasarela ni se confirma un pago automáticamente.
+- Las solicitudes vencidas se liberan al actualizar el calendario público o abrir la bandeja del panel. No hay un planificador Supabase configurado para actualizar estados mientras nadie accede al sitio.
+- Antes de recoger datos reales, completar el aviso de privacidad con la identidad y los datos de contacto legales de Caleta, retención y derechos. El texto editable actual es solo informativo.
 - Las tarifas gestionadas en el panel son orientativas; la página pública refleja los cambios guardados en el editor visual.
-- Las solicitudes públicas y sus notificaciones, enlaces de pago y expiración automática aún no están conectados. El formulario no debe activarse hasta completar esas funciones y publicar la información legal y de privacidad.
 - Antes de aceptar datos reales hay que revisar la base jurídica, el aviso de privacidad, retención/eliminación, textos de cancelación, cookies y proveedor de correo/pago.
 
 Nunca habilitar el formulario real ni añadir una clave secreta al repositorio. Mantener las tablas privadas; solo la función pública de disponibilidad debe devolver datos de agenda sin PII.

@@ -1,5 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
-import { copyFields, imageFields, themeFields, editorSections, sectionForCopy, resolveCaletaImage } from "./content-fields.js?v=20261028-6";
+import { copyFields, imageFields, themeFields, editorSections, sectionForCopy, resolveCaletaImage } from "./content-fields.js?v=20261214-1";
 
 const initialQuery = new URLSearchParams(location.search);
 const initialHash = new URLSearchParams(location.hash.slice(1));
@@ -247,27 +247,36 @@ function renderCalendar(events, start, end, month) {
 
 async function loadRequests() {
   const target = document.querySelector("#requests-list");
-  const { data, error } = await supabase.from("booking_requests").select("id,booking_type,title,starts_at,ends_at,status,places,customer_name,customer_email,customer_phone,notes,created_at").order("created_at", { ascending: false }).limit(100);
+  await supabase.rpc("public_expire_overdue_booking_requests");
+  const { data, error } = await supabase.from("booking_requests").select("id,booking_type,title,starts_at,ends_at,status,places,customer_name,customer_email,customer_phone,notes,created_at,deposit_amount,payment_deadline,payment_instructions,payment_url").order("created_at", { ascending: false }).limit(100);
   if (error) return target.innerHTML = `<p class="empty-state">No se pudieron consultar las solicitudes.</p>`;
   if (!data.length) return target.innerHTML = `<p class="empty-state">Aún no hay solicitudes. Cuando lleguen, aparecerán aquí.</p>`;
-  target.innerHTML = data.map((item) => `<article class="record-row"><div><h3>${escapeHtml(item.title || (item.booking_type === "workshop" ? "Solicitud de taller" : "Solicitud del espacio"))}</h3><p>${escapeHtml(item.customer_name)} · ${escapeHtml(fmtDate(item.starts_at))} · ${escapeHtml(item.status)}${item.places ? ` · ${item.places} plazas` : ""}</p><p>${escapeHtml(item.customer_email)} · ${escapeHtml(item.customer_phone || "Sin teléfono")}</p>${item.notes ? `<p>${escapeHtml(item.notes)}</p>` : ""}</div><div class="record-actions">${item.status === "pending_review" ? `<button class="small-button positive" data-action="approve" data-id="${item.id}" type="button">Aceptar</button><button class="small-button danger" data-action="reject" data-id="${item.id}" type="button">Rechazar</button>` : ""}</div></article>`).join("");
+  const statuses = { pending_review: "Pendiente de revisión", awaiting_payment: "Esperando señal", confirmed: "Confirmada", rejected: "Rechazada", expired: "Plazo vencido", cancelled: "Cancelada", attended: "Realizada" };
+  target.innerHTML = data.map((item) => `<article class="record-row"><div><h3>${escapeHtml(item.title || (item.booking_type === "workshop" ? "Solicitud de taller" : "Solicitud del espacio"))}</h3><p>${escapeHtml(item.customer_name)} · ${escapeHtml(fmtDate(item.starts_at))} · ${statuses[item.status] || escapeHtml(item.status)}${item.places ? ` · ${item.places} plazas` : ""}</p><p>${escapeHtml(item.customer_email)} · ${escapeHtml(item.customer_phone || "Sin teléfono")}</p>${item.status === "awaiting_payment" ? `<p>Señal: ${Number(item.deposit_amount).toFixed(2)} € · vence ${escapeHtml(fmtDate(item.payment_deadline, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</p>${item.payment_instructions ? `<p>Instrucciones enviadas: ${escapeHtml(item.payment_instructions)}</p>` : ""}${item.payment_url ? `<p><a href="${escapeHtml(item.payment_url)}" target="_blank" rel="noopener noreferrer">Abrir enlace de pago ↗</a></p>` : ""}` : ""}${item.notes ? `<p>${escapeHtml(item.notes)}</p>` : ""}</div><div class="record-actions">${item.status === "pending_review" ? `<button class="small-button positive" data-action="approve" data-id="${item.id}" type="button">Aceptar y enviar señal</button><button class="small-button danger" data-action="reject" data-id="${item.id}" type="button">Rechazar</button>` : item.status === "awaiting_payment" ? `<button class="small-button positive" data-action="payment_received" data-id="${item.id}" type="button">Marcar señal recibida</button>` : ""}</div></article>`).join("");
   target.querySelectorAll("[data-action]").forEach((button) => button.addEventListener("click", () => decideRequest(button.dataset.id, button.dataset.action)));
 }
 
 async function decideRequest(id, action) {
-  let patch;
+  const payload = { booking_id: id, decision: action };
   if (action === "approve") {
     const value = window.prompt("Importe de la señal para este caso (€):");
     if (value === null) return;
-    const amount = Number(value);
+    const amount = Number(value.replace(",", "."));
     if (!Number.isFinite(amount) || amount <= 0) return setMessage("Indica una señal válida mayor que 0 €.", status);
-    patch = { status: "awaiting_payment", deposit_amount: amount, payment_deadline: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() };
-  } else if (!window.confirm("¿Rechazar esta solicitud y liberar la disponibilidad?")) return;
-  else patch = { status: "rejected" };
-  const { error } = await supabase.from("booking_requests").update(patch).eq("id", id).eq("status", "pending_review");
-  if (error) return setMessage("No se pudo actualizar la solicitud. Comprueba que no haya cambiado de estado.", status);
-  setMessage(action === "approve" ? "Solicitud aceptada. El aviso y el enlace de pago aún se deben enviar al cliente." : "Solicitud rechazada; disponibilidad liberada.", status);
-  await Promise.all([loadRequests(), loadCalendar()]);
+    const instructions = window.prompt("Instrucciones para pagar la señal (por ejemplo, Bizum o transferencia). Puedes dejarlo vacío si vas a añadir un enlace de pago:");
+    if (instructions === null) return;
+    const paymentUrl = window.prompt("Enlace seguro HTTPS para pagar, si tienes uno. Si usarás las instrucciones anteriores, déjalo vacío:");
+    if (paymentUrl === null) return;
+    payload.deposit_amount = amount;
+    payload.payment_instructions = instructions;
+    payload.payment_url = paymentUrl;
+  } else if (action === "reject" && !window.confirm("¿Rechazar esta solicitud y liberar la fecha o las plazas?")) return;
+  else if (action === "payment_received" && !window.confirm("Confirma que has comprobado el ingreso de la señal.")) return;
+  try {
+    const result = await managementRequest("decide_booking", payload);
+    setMessage(result.message, status);
+    await Promise.all([loadRequests(), loadCalendar()]);
+  } catch (error) { setMessage(error.message, status); }
 }
 
 async function loadWorkshops() {
@@ -308,7 +317,7 @@ async function loadRates() {
 async function saveDialogForm(event, table, values, done) {
   event.preventDefault();
   const { error } = await supabase.from(table).insert(values(new FormData(event.currentTarget)));
-  if (error) return setMessage("No se pudo guardar. Revisa los campos y la conexión.", status);
+  if (error) return setMessage(error.code === "P0001" ? error.message : "No se pudo guardar. Revisa los campos y la conexión.", status);
   event.currentTarget.closest("dialog").close(); event.currentTarget.reset(); setMessage("Cambios guardados.", status); await done();
 }
 document.querySelector("#block-form").addEventListener("submit", (event) => saveDialogForm(event, "calendar_blocks", (form) => {
@@ -337,7 +346,7 @@ document.querySelector("#workshop-form").addEventListener("submit", async (event
   const patch = { title: values.get("title"), description: values.get("description") || null, starts_at: start.toISOString(), ends_at: new Date(start.getTime() + Number(values.get("duration_minutes")) * 60000).toISOString(), capacity: Number(values.get("capacity")), age_range: values.get("age_range") || null, indicative_price: values.get("indicative_price") ? Number(values.get("indicative_price")) : null, image_url: imageUrl, status: "published" };
   const id = values.get("id");
   const result = id ? await supabase.from("workshops").update(patch).eq("id", id) : await supabase.from("workshops").insert(patch);
-  if (result.error) return setMessage("No se pudo guardar el taller. Revisa que sus datos sean válidos.", status);
+  if (result.error) return setMessage(result.error.code === "P0001" ? result.error.message : "No se pudo guardar el taller. Revisa que sus datos sean válidos.", status);
   form.reset(); delete form.dataset.existingImage; form.closest("dialog").close();
   document.querySelector("#workshop-dialog-title").textContent = "Nuevo taller"; document.querySelector("#workshop-save-button").innerHTML = "Crear taller <span>↗</span>";
   setMessage(id ? "Taller actualizado." : "Taller creado y publicado.", status); await loadWorkshops(); await loadCalendar();

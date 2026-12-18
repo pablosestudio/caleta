@@ -1,5 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
-import { resolveCaletaImage } from "./content-fields.js?v=20261028-6";
+import { resolveCaletaImage } from "./content-fields.js?v=20261214-1";
 
 async function initPublicContent() {
 const config = window.CALETA_SUPABASE || {};
@@ -110,15 +110,7 @@ async function renderWorkshopSessions() {
     return `<article class="workshop-card"><div class="workshop-image has-custom-image">${img ? `<img class="workshop-photo" src="${escapeHtml(img)}" alt="Imagen del taller ${escapeHtml(item.title)}" loading="lazy">` : `<span class="session-image-placeholder">Caleta ~</span>`}<span class="image-label">${escapeHtml(date)}</span></div><div class="workshop-info"><div class="workshop-meta"><span>${escapeHtml(item.age_range || (language === "en" ? "ALL AGES" : "TODAS LAS EDADES"))}</span><span>${escapeHtml(durationLabel)}</span></div><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.description || (language === "en" ? "A creative activity at Caleta." : "Una actividad creativa en Caleta."))}</p><p class="session-price">${item.indicative_price == null ? (language === "en" ? "Price on request" : "Precio a consultar") : `${Number(item.indicative_price).toFixed(2)} €`}${item.remaining_places != null ? ` · ${item.remaining_places} ${language === "en" ? "places left" : "plazas disponibles"}` : ""}</p><a href="#reservar" data-book-workshop="${item.item_id}" data-starts-at="${escapeHtml(item.starts_at)}" data-title="${escapeHtml(item.title)}">${language === "en" ? "Book a place" : "Solicitar plaza"} <span>↗</span></a></div></article>`;
   }).join("");
   grid.querySelectorAll("[data-book-workshop]").forEach((link) => link.addEventListener("click", () => {
-    const form = document.querySelector("#booking-form"), start = new Date(link.dataset.startsAt);
-    const parts = Object.fromEntries(new Intl.DateTimeFormat("en", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(start).map((part) => [part.type, part.value]));
-    const date = `${parts.year}-${parts.month}-${parts.day}`;
-    document.querySelector("#booking-type").value = "workshop"; document.querySelector("#booking-type").dispatchEvent(new Event("change"));
-    form.elements.date.value = date; form.elements.workshop_id.value = link.dataset.bookWorkshop;
-    const value = `workshop:${link.dataset.bookWorkshop}`, time = form.elements.time;
-    let option = time.querySelector(`[value="${CSS.escape(value)}"]`);
-    if (!option) { option = document.createElement("option"); option.value = value; time.append(option); }
-    option.textContent = link.dataset.title; time.value = value;
+    window.CALETA_SELECT_WORKSHOP?.(link.dataset.bookWorkshop, link.dataset.startsAt);
   }));
 }
 applyCustomCopy();

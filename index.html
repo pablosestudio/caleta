@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261103-1">
+  <link rel="stylesheet" href="styles.css?v=20261214-1">
 </head>
 <body>
   <a class="skip-link" href="#contenido" data-i18n="skip">Saltar al contenido</a>
@@ -93,18 +93,18 @@
         <label><span data-i18n="typeLabel">¿Qué te gustaría reservar?</span><select name="type" id="booking-type" required><option value="" data-i18n="typePlaceholder">Selecciona una opción</option><option value="space" data-i18n="spaceOption">El espacio</option><option value="workshop" data-i18n="workshopOption">Un taller o actividad</option></select></label>
         <div class="field-row"><label><span data-i18n="dateLabel">Fecha que tienes en mente</span><input name="date" type="date" required></label><label><span data-i18n="timeLabel">Horario aproximado</span><select name="time" required><option value="" data-i18n="timePlaceholder">Selecciona</option><option value="morning" data-i18n="morningOption">Mañana · 09:30–14:00</option><option value="afternoon" data-i18n="afternoonOption">Tarde · 16:00–21:30</option><option value="full" data-i18n="fullOption">Día completo · 09:30–21:30</option><option value="other" data-i18n="otherOption">Otro horario</option></select></label></div>
         <label class="places-field is-hidden"><span data-i18n="placesLabel">Número de plazas</span><input name="places" type="number" min="1" max="20" value="1"></label>
-        <input type="hidden" name="workshop_id">
+        <input type="hidden" name="item_id">
         <div class="field-row"><label><span data-i18n="nameLabel">Tu nombre</span><input name="name" autocomplete="name" placeholder="Nombre y apellidos" data-placeholder="namePlaceholder" required></label><label><span data-i18n="phoneLabel">Teléfono</span><input name="phone" type="tel" autocomplete="tel" placeholder="600 000 000" data-placeholder="phonePlaceholder" required></label></div>
         <label><span data-i18n="emailLabel">Correo electrónico</span><input name="email" type="email" autocomplete="email" placeholder="tu@email.com" required></label>
         <label><span data-i18n="notesLabel">¿Algo más que debamos saber? <small data-i18n="optional">Opcional</small></span><textarea name="notes" rows="3" data-placeholder="notesPlaceholder" placeholder="Cuéntanos un poco más…"></textarea></label>
-        <label class="consent"><input type="checkbox" required><span><span data-i18n="consentText">Acepto que Caleta utilice mis datos para responder a esta solicitud. Consulta la</span> <a href="#privacidad" data-i18n="privacyLink">política de privacidad</a>.</span></label>
+        <label class="consent"><input type="checkbox" name="privacy_consent" required><span><span data-i18n="consentText">Acepto que Caleta utilice mis datos para responder a esta solicitud. Consulta la</span> <a href="#privacidad" data-i18n="privacyLink">política de privacidad</a>.</span></label>
         <button class="button button-dark submit-button" type="submit"><span data-i18n="submitText">Enviar solicitud</span><span>↗</span></button>
         <p class="form-response" id="form-response" role="status" aria-live="polite"></p>
-        <p class="form-disclaimer" data-i18n="formNote">Esta demo no envía ni guarda tus datos. El calendario real y los pagos se conectarán en la siguiente fase.</p>
+        <p class="form-disclaimer" data-i18n="formNote">La solicitud queda pendiente hasta que Caleta confirme disponibilidad y la acepte. Si se acepta, recibirás las instrucciones para pagar una señal en 24 horas.</p>
       </form>
     </section>
 
-    <section class="privacy-note section-wrap" id="privacidad"><p data-i18n="privacyNote">La política de privacidad completa se publicará antes de activar la recogida de solicitudes. Este formulario es solo una demostración y no envía ni guarda datos.</p></section>
+    <section class="privacy-note section-wrap" id="privacidad"><p data-i18n="privacyNote">Tus datos se utilizan únicamente para revisar y responder a esta solicitud de reserva. No se añaden a la lista de noticias. Contacta con Caleta si necesitas más información sobre tus datos.</p></section>
   </main>
 
   <footer class="site-footer">
@@ -120,9 +120,9 @@
     <div class="footer-note"><span>© <span id="year"></span> ESPACIO CALETA</span><span data-i18n="footerNote">Hecho para compartir.</span></div>
   </footer>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="script.js?v=20261103-2"></script>
+  <script src="script.js?v=20261214-1"></script>
   <script>window.CALETA_SUPABASE={url:"https://ifsrblhfxcxinhznvcwu.supabase.co",publishableKey:"sb_publishable_dvBtDJ5dkb0xPyV2M7XDuQ_7uVyeikE"};</script>
-  <script type="module" src="public-content.js?v=20261028-4"></script>
-  <script type="module" src="public-calendar.js?v=20261027-1"></script>
+  <script type="module" src="public-content.js?v=20261214-1"></script>
+  <script type="module" src="public-calendar.js?v=20261214-1"></script>
 </body>
 </html>

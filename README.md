@@ -1,35 +1,35 @@
 # Espacio Caleta
 
-Sitio web inicial de presentación para Espacio Caleta, Nou Nazareth (San Juan de Alicante).
+Web de presentación y solicitud de reservas para Espacio Caleta, Nou Nazareth (San Juan de Alicante).
 
-## Estado actual
+## Funcionamiento de las reservas
 
-La web pública es estática y se conecta a Supabase para calendario, contenido y administración:
+- El calendario público muestra únicamente las franjas de espacio y los talleres que Caleta publique.
+- La persona elige una opción del calendario, indica sus datos y envía una solicitud. El backend vuelve a comprobar la disponibilidad y retiene la fecha o las plazas mientras la solicitud está pendiente.
+- Las solicitudes guardan los datos en `booking_requests`, una tabla protegida por RLS y accesible desde el panel de administración.
+- La administración puede aceptar o rechazar. Al aceptar, fija una señal para ese caso e indica instrucciones de pago o un enlace seguro. La persona recibe el correo y dispone de 24 horas.
+- Caleta comprueba manualmente el ingreso y marca la señal como recibida en el panel. No hay una pasarela ni confirmación bancaria automática conectada todavía.
+- Los vencimientos se actualizan cuando se consulta el calendario o la bandeja del panel. No hay una tarea programada externa.
+- El formulario solo completa el flujo cuando se aplica la migración `202612140001_booking_intake.sql` y se despliegan las funciones `caleta-booking` y `caleta-management`. La función de gestión de reservas requiere Resend para enviar mensajes.
 
-- Diseño adaptable a móvil y escritorio, basado en el logotipo y las referencias visuales compartidas.
-- Secciones para el espacio, talleres, tarifas y consulta de reserva.
-- Selector de idioma castellano/inglés.
-- Logotipo principal aportado por Caleta en la portada; ilustraciones provisionales para representar los talleres, que se sustituirán por fotografías aprobadas por Caleta.
-- Tarifas orientativas transcritas de la imagen facilitada; deben confirmarse antes de publicar.
-- El formulario de solicitud sigue en modo demostración y no envía ni almacena datos.
-- `/admin.html` contiene inicio de sesión, agenda, edición de talleres y un editor visual del contenido público agrupado por secciones, con vista previa inmediata.
-- El panel permite editar contenido en ambos idiomas, SEO, tarifas mostradas, colores, contacto, logotipo e imágenes. La cuenta titular puede crear cuentas directamente desde el panel o añadir cuentas confirmadas; la gestión de accesos no depende de Resend.
-- Las herramientas de equipo y campañas por correo requieren desplegar `supabase/functions/caleta-management`. El envío masivo se mantiene inactivo hasta configurar Resend y publicar un flujo de suscripción y baja con consentimiento.
+## Requisitos para activar
 
-## Abrir localmente
+1. Aplicar las migraciones existentes en orden y después `supabase/migrations/202612140001_booking_intake.sql` en Supabase SQL Editor.
+2. Configurar como secretos de Edge Functions `RESEND_API_KEY`, `RESEND_FROM_EMAIL` y `CALETA_SITE_URL`.
+3. Desplegar ambas funciones con Supabase CLI desde la raíz del proyecto:
 
-Abre `index.html` en un navegador. Las fuentes tipográficas se cargan desde Google Fonts; si no hay conexión se mostrarán fuentes de sistema.
+   ```powershell
+   npx --yes supabase@latest functions deploy caleta-management --project-ref ifsrblhfxcxinhznvcwu --use-api
+   npx --yes supabase@latest functions deploy caleta-booking --project-ref ifsrblhfxcxinhznvcwu --use-api
+   ```
 
-## Siguiente fase
+4. Publicar franjas y talleres disponibles desde `/admin.html`.
+5. Completar y revisar el aviso de privacidad de Caleta antes de recopilar datos reales.
 
-Antes de activar reservas se conectará una base de datos y un backend. El flujo acordado es: la solicitud bloquea provisionalmente la fecha o plazas hasta que Caleta la acepte o rechace; al aceptar, la persona dispone de 24 horas para pagar la señal definida para ese caso; el resto se abona en el evento. Si vence el plazo sin pago, la reserva y disponibilidad deben liberarse.
+## Otras secciones
 
-El flujo acordado es: la solicitud mantiene la fecha o las plazas bloqueadas mientras Caleta la revisa; al aceptar, Caleta fija una señal individual y el cliente dispone de 24 horas para pagarla; el resto se abona en el evento. Las migraciones protegen las tablas con RLS, restringen los cambios a cuentas administradoras, impiden solapar solicitudes activas del espacio y comprueban las plazas de talleres bajo bloqueo transaccional.
+- Diseño adaptable con castellano e inglés, contenido editable, imágenes, tarifas orientativas y acceso privado de administración.
+- Las noticias por correo solo se envían a suscripciones confirmadas; no se incorporan automáticamente las direcciones de las reservas.
+- No guardar contraseñas, claves privadas ni datos de pago en el repositorio.
 
-La solicitud pública y las notificaciones por correo, la generación del enlace de pago, la expiración automática de señales a las 24 horas y la publicación dinámica del resto del contenido se conectarán en la siguiente fase. El formulario no debe activarse para clientes hasta completar esas funciones y publicar la información legal y de privacidad. No se deben guardar secretos, datos de pago ni datos reales de clientes en el repositorio.
-
-Consulta [supabase/SETUP.md](supabase/SETUP.md) para preparar el proyecto de base de datos y la cuenta administradora. Nunca compartas una contraseña por el chat ni la guardes en Git.
-
-## Publicación
-
-El dominio ya es propiedad de la clienta, pero su configuración y alojamiento se definirán más adelante. Esta versión estática puede servir como primera vista previa; no debe anunciarse como sistema de reservas activo.
+Consulta [supabase/SETUP.md](supabase/SETUP.md) para el alta inicial de Supabase y las cuentas administradoras.

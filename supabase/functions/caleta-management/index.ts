@@ -110,7 +110,7 @@ async function inviteAdmin(email: string, actorRole: string) {
     return { ok: true, message: "Cuenta existente añadida como administradora. Ya puede entrar con su contraseña." };
   }
 
-  if (!Deno.env.get("RESEND_API_KEY") || !Deno.env.get("RESEND_FROM_EMAIL")) {
+  if (decision !== "payment_received" && (!Deno.env.get("RESEND_API_KEY") || !Deno.env.get("RESEND_FROM_EMAIL"))) {
     return { error: "No se puede invitar todavía a un correo nuevo: falta configurar Resend y un remitente verificado en la función segura. Si esa persona ya tiene una cuenta confirmada en Supabase, puede añadirse igualmente.", status: 503 };
   }
 
@@ -252,6 +252,73 @@ async function sendCampaign(actorId: string, subject: string, body: string) {
   return { ok: failed === 0, message: `Envío terminado: ${sent} enviados y ${failed} con error.`, sent, failed };
 }
 
+async function decideBooking(body: Record<string, unknown>) {
+  const id = String(body.booking_id || "");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { error: "Solicitud no válida.", status: 400 };
+  const decision = String(body.decision || "");
+  if (!["approve", "reject", "payment_received"].includes(decision)) return { error: "Acción no válida.", status: 400 };
+  if (!Deno.env.get("RESEND_API_KEY") || !Deno.env.get("RESEND_FROM_EMAIL")) {
+    return { error: "No se puede notificar a la persona todavía. Configura Resend y un remitente verificado en Supabase antes de gestionar solicitudes desde aquí.", status: 503 };
+  }
+  await adminClient.rpc("public_expire_overdue_booking_requests");
+  const { data: booking, error: bookingError } = await adminClient.from("booking_requests")
+    .select("id,booking_type,title,starts_at,ends_at,places,customer_name,customer_email,status,deposit_amount,payment_deadline")
+    .eq("id", id).maybeSingle();
+  if (bookingError) throw bookingError;
+  if (!booking) return { error: "La solicitud ya no existe.", status: 404 };
+
+  const now = new Date();
+  let nextStatus = "", patch: Record<string, unknown> = {}, subject = "", emailBody = "";
+  const date = new Intl.DateTimeFormat("es-ES", { dateStyle: "full", timeStyle: "short", timeZone: "Europe/Madrid" }).format(new Date(booking.starts_at));
+  const kind = booking.booking_type === "workshop" ? "taller" : "espacio";
+  if (decision === "approve") {
+    if (booking.status !== "pending_review") return { error: "La solicitud ya no está pendiente de revisión.", status: 409 };
+    const rawAmount = Number(body.deposit_amount);
+    if (!Number.isFinite(rawAmount) || rawAmount <= 0 || rawAmount > 100000 || Math.round(rawAmount * 100) !== rawAmount * 100) return { error: "Indica una señal válida con un máximo de dos decimales.", status: 400 };
+    const instructions = String(body.payment_instructions || "").trim();
+    const paymentUrl = String(body.payment_url || "").trim();
+    if (instructions.length > 1500) return { error: "Las instrucciones de pago no pueden superar 1.500 caracteres.", status: 400 };
+    if (paymentUrl) {
+      try { const url = new URL(paymentUrl); if (url.protocol !== "https:" || url.username || url.password || paymentUrl.length > 2000) throw new Error("invalid"); }
+      catch { return { error: "El enlace de pago debe ser una dirección HTTPS válida.", status: 400 }; }
+    }
+    if (!instructions && !paymentUrl) return { error: "Indica cómo puede pagar la señal o añade un enlace de pago.", status: 400 };
+    nextStatus = "awaiting_payment";
+    const deadline = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    patch = { status: nextStatus, deposit_amount: Math.round(rawAmount * 100) / 100, payment_deadline: deadline.toISOString(), payment_instructions: instructions || null, payment_url: paymentUrl || null };
+    const deadlineLabel = new Intl.DateTimeFormat("es-ES", { dateStyle: "full", timeStyle: "short", timeZone: "Europe/Madrid" }).format(deadline);
+    emailBody = `<p>Caleta ha aceptado tu solicitud del ${kind} <b>${escapeHtml(booking.title || "")}</b> para el ${escapeHtml(date)}.</p><p>Para confirmar la reserva, paga la señal de <b>${Math.round(rawAmount * 100) / 100} €</b> antes del <b>${escapeHtml(deadlineLabel)}</b> (24 horas).</p>${instructions ? `<p>${escapeHtml(instructions).replace(/\r?\n/g, "<br>")}</p>` : ""}${paymentUrl ? `<p><a href="${escapeHtml(paymentUrl)}" style="display:inline-block;background:#514941;color:white;padding:13px 20px;text-decoration:none">Pagar la señal</a></p>` : ""}<p>La reserva quedará confirmada cuando Caleta registre el pago.</p>`;
+    subject = "Tu solicitud ha sido aceptada · Espacio Caleta";
+  } else if (decision === "reject") {
+    if (booking.status !== "pending_review") return { error: "La solicitud ya no está pendiente de revisión.", status: 409 };
+    nextStatus = "rejected"; patch = { status: nextStatus };
+    subject = "Respuesta a tu solicitud · Espacio Caleta";
+    emailBody = `<p>Gracias por pensar en Caleta. En esta ocasión no podemos aceptar la solicitud del ${kind} para el ${escapeHtml(date)}.</p><p>Si necesitas más información, puedes responder a este correo o contactar con Caleta.</p>`;
+  } else {
+    if (booking.status !== "awaiting_payment" || !booking.payment_deadline || new Date(booking.payment_deadline) <= now) return { error: "El plazo de pago ha vencido o la solicitud ya no está pendiente de pago.", status: 409 };
+    nextStatus = "confirmed"; patch = { status: nextStatus };
+    subject = "Tu reserva está confirmada · Espacio Caleta";
+    emailBody = `<p>Caleta ha registrado el pago de la señal. Tu reserva del ${kind} <b>${escapeHtml(booking.title || "")}</b> para el ${escapeHtml(date)} está confirmada.</p><p>Gracias por elegir Caleta. ¡Nos vemos pronto!</p>`;
+  }
+
+  const { data: updated, error: updateError } = await adminClient.from("booking_requests").update(patch).eq("id", id).eq("status", booking.status).select("id").maybeSingle();
+  if (updateError) throw updateError;
+  if (!updated) return { error: "La solicitud ha cambiado mientras la gestionabas. Actualiza la lista e inténtalo de nuevo.", status: 409 };
+  try {
+    await sendEmail(booking.customer_email, subject, `<div style="font-family:Arial,sans-serif;max-width:620px;margin:auto;color:#514941;line-height:1.7"><p style="letter-spacing:.2em">CALETA ~</p><h1 style="font-family:Georgia,serif">${decision === "approve" ? "Solicitud aceptada" : decision === "reject" ? "Respuesta de Caleta" : "Reserva confirmada"}</h1><p>Hola ${escapeHtml(booking.customer_name)},</p>${emailBody}<p>Un saludo,<br>Espacio Caleta</p></div>`);
+  } catch {
+    if (decision === "payment_received") {
+      return { ok: true, message: "Señal registrada y reserva confirmada, pero no se pudo enviar el correo. Contacta con la persona para confirmarlo." };
+    }
+    const rollback = decision === "approve"
+      ? { status: "pending_review", deposit_amount: null, payment_deadline: null, payment_instructions: null, payment_url: null }
+      : { status: booking.status };
+    await adminClient.from("booking_requests").update(rollback).eq("id", id).eq("status", nextStatus);
+    return { error: "No se pudo enviar el correo. La decisión no se ha guardado; revisa Resend y vuelve a intentarlo.", status: 503 };
+  }
+  return { ok: true, message: decision === "approve" ? "Solicitud aceptada y correo con señal e instrucciones enviado. La persona tiene 24 horas para pagar." : decision === "reject" ? "Solicitud rechazada y respuesta enviada por correo." : "Señal registrada y confirmación enviada por correo." };
+}
+
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") {
     const origin = request.headers.get("origin");
@@ -273,6 +340,7 @@ Deno.serve(async (request) => {
       case "remove_admin": result = await removeAdmin(String(body.user_id || ""), auth.admin.role); break;
       case "newsletter_overview": result = await newsletterOverview(); break;
       case "send_campaign": result = await sendCampaign(auth.user.id, String(body.subject || ""), String(body.body || "")); break;
+      case "decide_booking": result = await decideBooking(body); break;
       default: return json(400, { error: "Acción desconocida." });
     }
     return json(typeof result.status === "number" ? result.status as number : 200, result);

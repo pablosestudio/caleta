@@ -1,2 +1,5 @@
 [functions.caleta-management]
 verify_jwt = true
+
+[functions.caleta-booking]
+verify_jwt = false

@@ -81,7 +81,7 @@ export const copyFields = [
   ["consentText", "Formulario · texto de consentimiento", "Acepto que Caleta utilice mis datos para responder a esta solicitud. Consulta la", "I agree that Caleta may use my details to reply to this enquiry. See the", "text"],
   ["privacyLink", "Formulario · enlace de privacidad", "política de privacidad", "privacy notice", "text"],
   ["submitText", "Formulario · botón enviar", "Enviar solicitud", "Send enquiry", "text"],
-  ["privacyNote", "Aviso de privacidad", "La política de privacidad completa se publicará antes de activar la recogida de solicitudes. Este formulario es solo una demostración y no envía ni guarda datos.", "The full privacy notice will be published before enquiry submissions are enabled. This form is a demo only and does not send or save data.", "textarea"],
+  ["privacyNote", "Aviso de privacidad", "Tus datos se utilizan únicamente para revisar y responder a esta solicitud de reserva. No se añaden a la lista de noticias. Contacta con Caleta si necesitas más información sobre tus datos.", "Your details are used only to review and respond to this reservation request. They are not added to the news mailing list. Contact Caleta if you need more information about your data.", "textarea"],
   ["adminAccess", "Enlace de acceso a administración", "Acceso administración", "Administrator access", "text"],
   ["footerNote", "Texto al pie de la web", "Hecho para compartir.", "Made to be shared.", "text"],
   ["contactInvite", "Frase de contacto", "Un lugar para venir, compartir y volver.", "A place to come, share and return.", "text"],
