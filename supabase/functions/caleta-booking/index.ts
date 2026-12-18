@@ -56,6 +56,9 @@ Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return origin === allowedOrigin ? new Response("ok", { headers: corsHeaders }) : json(403, { error: "Origen no permitido." }, origin);
   if (request.method !== "POST" || origin !== allowedOrigin) return json(403, { error: "Solicitud no permitida." }, origin);
   if (!request.headers.get("content-type")?.toLowerCase().includes("application/json")) return json(415, { error: "Formato de solicitud no válido." }, origin);
+  if (!Deno.env.get("RESEND_API_KEY") || !Deno.env.get("RESEND_FROM_EMAIL")) {
+    return json(503, { error: "El sistema de reservas está terminando de configurarse. Por favor, contacta con Caleta por teléfono o Instagram." }, origin);
+  }
 
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return json(400, { error: "Solicitud no válida." }, origin); }
